@@ -1,0 +1,18 @@
+title = "Gitleaks: котокафе «Мур»"
+
+[extend]
+useDefault = true          # залишаємо всі стандартні правила
+
+[[rules]]
+id = "mur-cat-cafe-telegram-token"
+description = "Токен Telegram-бота котокафе «Мур» (вільні столики)"
+# 8–10 цифр ID бота, ":MUR", 32 символи base64url.
+# \b зліва не дає зачепити 11+ цифр; праворуч замість \b — «не base64url або кінець»,
+# бо токен може закінчуватися на '-', після якого \b не спрацює.
+regex = '''\b([0-9]{8,10}:MUR[A-Za-z0-9_-]{32})(?:[^A-Za-z0-9_-]|$)'''
+secretGroup = 1
+keywords = [":MUR"]        # швидкий попередній фільтр
+
+[allowlist]
+description = "Документація з прикладами"
+paths = ['''^docs/examples/''']
