@@ -41,7 +41,8 @@ pip install -r requirements-dev.txt
 ```
 
 Хуки pre-commit (Gitleaks з власним правилом для токена бота, detect-private-key)
-зупиняють коміт із секретом ще на вашому комп'ютері:
+зупиняють коміт із секретом ще на вашому комп'ютері. Хук nbstripout перед комітом
+очищує виводи комірок Jupyter-ноутбуків (`*.ipynb`), щоб надруковані значення не потрапили в історію:
 
 ```bash
 pip install pre-commit && pre-commit install
