@@ -74,3 +74,30 @@ def test_cache_is_on_by_default_and_can_be_disabled(monkeypatch):
     assert isinstance(journal, storage.CachedJournal) and journal.ttl_s == 1.0
     monkeypatch.setenv("JOURNAL_CACHE_S", "0")
     assert isinstance(storage.journal_from_env(), storage.MemoryJournal)
+
+
+def test_stale_data_while_other_thread_refreshes():
+    inner, reads = counting_journal()
+    clock = FakeClock()
+    journal = storage.CachedJournal(inner, ttl_s=1.0, clock=clock)
+    old = journal.sessions("Мурка")
+    clock.t = 5.0
+    journal._refreshing["Мурка"].acquire()       # інший потік саме читає БД
+    assert journal.sessions("Мурка") == old      # не чекаємо, віддаємо старе
+    assert reads == ["Мурка"]
+    journal._refreshing["Мурка"].release()
+
+
+def test_first_read_waits_and_reuses_result_of_other_thread():
+    import threading
+    inner, reads = counting_journal()
+    journal = storage.CachedJournal(inner, ttl_s=60, clock=FakeClock())
+    lock = journal._refreshing["Мурка"]
+    lock.acquire()                               # перший потік читає БД
+    result = []
+    t = threading.Thread(target=lambda: result.append(journal.sessions("Мурка")))
+    t.start()
+    journal._cache["Мурка"] = (0.0, ["з БД"])    # перший потік поклав результат
+    lock.release()
+    t.join(timeout=2)
+    assert result == [["з БД"]] and reads == []  # другий потік у БД не ходив

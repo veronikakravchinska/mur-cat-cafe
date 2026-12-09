@@ -1,5 +1,6 @@
 """Журнал спілкування котів для HTTP API: у пам'яті, з імітацією віддаленої БД і кешем."""
 import os
+import threading
 import time
 from collections import defaultdict
 
@@ -27,11 +28,14 @@ class CachedJournal:
 
     Запис (add) скидає кеш цього кота, тож нова сесія видна одразу; застарілими
     можуть бути лише зміни, внесені в БД в обхід цього процесу, — не довше ttl_s.
+    Коли запис прострочено, в БД іде лише один потік, решта поки віддає старі дані
+    (інакше всі одночасні запити до кота разом чекають БД — «ефект натовпу»).
     """
 
     def __init__(self, inner: MemoryJournal, ttl_s: float = 1.0, clock=time.monotonic):
         self.inner, self.ttl_s, self.clock = inner, ttl_s, clock
         self._cache: dict[str, tuple[float, list[Session]]] = {}
+        self._refreshing: dict[str, threading.Lock] = defaultdict(threading.Lock)
 
     def add(self, cat_name: str, session: Session) -> None:
         self.inner.add(cat_name, session)
@@ -41,9 +45,21 @@ class CachedJournal:
         hit = self._cache.get(cat_name)
         if hit and self.clock() - hit[0] < self.ttl_s:
             return list(hit[1])
-        fresh = self.inner.sessions(cat_name)
-        self._cache[cat_name] = (self.clock(), fresh)
-        return list(fresh)
+        lock = self._refreshing[cat_name]
+        if hit and not lock.acquire(blocking=False):
+            return list(hit[1])                  # хтось уже оновлює — віддаємо старе
+        if not hit:
+            lock.acquire()                       # даних ще немає — чекаємо першого читання
+            hit = self._cache.get(cat_name)
+            if hit:
+                lock.release()
+                return list(hit[1])
+        try:
+            fresh = self.inner.sessions(cat_name)
+            self._cache[cat_name] = (self.clock(), fresh)
+            return list(fresh)
+        finally:
+            lock.release()
 
 
 def journal_from_env() -> MemoryJournal | CachedJournal:
