@@ -1,0 +1,18 @@
+[project]
+name = "mur-cat-cafe"
+version = "0.1.0"
+description = "Котокафе «Мур»: облік котів, гостей і часу спілкування"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+# українські ids параметризації без \u-екранування у виводі pytest -v
+disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
+
+[tool.coverage.run]
+branch = true
+source = ["src"]
+
+[tool.coverage.report]
+show_missing = true
