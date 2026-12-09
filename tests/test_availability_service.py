@@ -63,6 +63,12 @@ class TestCheckFromLog:
         assert service.check(cat, at=at(50)) is Reason.REST     # годинник стоїть на 10:00
         assert service.check(cat, at=at(60)) is None
 
+    def test_moment_on_another_day_uses_that_day(self, service, make_cat):
+        cat = make_cat()
+        tomorrow = at(24 * 60)                                   # годинник досі на сьогоднішніх 10:00
+        service.record_session(cat, tomorrow, 45)
+        assert service.check(cat, at=at(24 * 60 + 50)) is Reason.REST
+
     def test_closed_cafe_is_an_error(self, service, make_cat):
         with pytest.raises(ValueError, match=r"^Кафе працює з 10:00 до 22:00, перевірка на 23:15 неможлива$"):
             service.check(make_cat(), at=at(13 * 60 + 15))

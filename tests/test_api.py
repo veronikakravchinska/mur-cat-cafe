@@ -4,7 +4,9 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from mur.api import app
+from mur.api import app, seed
+from mur.availability import Session
+from mur.storage import MemoryJournal
 
 
 def today(hour: int, minute: int = 0) -> str:
@@ -79,3 +81,13 @@ def test_invalid_request_is_rejected_by_schema(client, path, params):
     resp = client.get(path, params=params)
     assert resp.status_code == 422
     assert "Traceback" not in resp.text
+
+
+def test_demo_schedule():
+    journal = MemoryJournal()
+    seed(journal, datetime(2026, 12, 9, 8, 30, 17, 250_000))   # «зараз» із секундами
+    day = lambda h, m=0: datetime(2026, 12, 9, h, m)  # noqa: E731
+    assert journal.sessions("Барсик") == [Session(day(10), 45), Session(day(12), 45)]
+    assert journal.sessions("Пушок") == [Session(day(14, 15), 45)]
+    assert journal.sessions("Сажа") == [Session(day(11), 30)]
+    assert journal.sessions("Мурка") == []

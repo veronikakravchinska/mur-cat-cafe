@@ -101,3 +101,37 @@ def test_first_read_waits_and_reuses_result_of_other_thread():
     lock.release()
     t.join(timeout=2)
     assert result == [["з БД"]] and reads == []  # другий потік у БД не ходив
+
+
+def test_add_before_first_read():
+    journal = storage.CachedJournal(storage.MemoryJournal(), clock=FakeClock())
+    s = Session(datetime(2026, 12, 9, 10, 0), 30)
+    journal.add("Сажа", s)                       # у кеші цього кота ще немає
+    assert journal.sessions("Сажа") == [s]
+
+
+def test_ttl_counts_from_moment_of_reading():
+    inner, reads = counting_journal()
+    clock = FakeClock()
+    clock.t = 100.0
+    journal = storage.CachedJournal(inner, ttl_s=1.0, clock=clock)
+    journal.sessions("Мурка")
+    clock.t = 100.5
+    journal.sessions("Мурка")
+    assert reads == ["Мурка"]
+    clock.t = 101.0
+    journal.sessions("Мурка")
+    assert reads == ["Мурка", "Мурка"]
+
+
+def test_defaults_without_env(monkeypatch):
+    waits = []
+    monkeypatch.setattr(storage.time, "sleep", waits.append)
+    storage.MemoryJournal().sessions("Мурка")
+    assert waits == []                           # без параметрів — без затримки
+    assert storage.CachedJournal(storage.MemoryJournal()).ttl_s == 1.0
+
+
+def test_cache_ttl_from_env(monkeypatch):
+    monkeypatch.setenv("JOURNAL_CACHE_S", "2.5")
+    assert storage.journal_from_env().ttl_s == 2.5
