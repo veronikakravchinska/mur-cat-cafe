@@ -13,6 +13,7 @@ DAILY_LIMIT_MIN = 90       # хвилин спілкування на день
 SERIES_LIMIT_MIN = 45      # хвилин поспіль до обов'язкового відпочинку
 REST_MIN = 15              # тривалість відпочинку; коротша пауза не розриває серію (Н3)
 CALM_AGE = 7               # діти, молодші за 7 років, — лише до спокійних котів (Н5)
+OPEN_HOUR, CLOSE_HOUR = 10, 22   # кафе працює 10:00–22:00 (Н4)
 
 TEMPERAMENTS = ("спокійний", "грайливий", "норовливий")
 STATUSES = ("здоровий", "на лікуванні")
@@ -67,6 +68,13 @@ def refusal_reason(cat: Cat, minutes_today: int, series_min: int, pause_min: int
     return None
 
 
+def ensure_open(moment: datetime) -> None:
+    """Перевіряти доступність можна лише в години роботи кафе (ЛР4: помилка правила → 400 в API)."""
+    if not OPEN_HOUR <= moment.hour < CLOSE_HOUR:
+        raise ValueError(f"Кафе працює з {OPEN_HOUR}:00 до {CLOSE_HOUR}:00, "
+                         f"перевірка на {moment:%H:%M} неможлива")
+
+
 @dataclass(frozen=True)
 class Session:
     start: datetime
@@ -98,8 +106,8 @@ class AvailabilityService:
         self.log = log
         self.notifier = notifier
 
-    def _today(self, cat_name: str) -> list[Session]:
-        today = self.clock.now().date()
+    def _today(self, cat_name: str, moment: datetime | None = None) -> list[Session]:
+        today = (moment or self.clock.now()).date()
         # сеанс належить дню, коли почався (Н4)
         return sorted((s for s in self.log.sessions(cat_name) if s.start.date() == today),
                       key=lambda s: s.start)
@@ -107,8 +115,10 @@ class AvailabilityService:
     def minutes_today(self, cat_name: str) -> int:
         return sum(s.minutes for s in self._today(cat_name))
 
-    def check(self, cat: Cat, child_age: int | None = None) -> Reason | None:
-        sessions = self._today(cat.name)
+    def check(self, cat: Cat, child_age: int | None = None, at: datetime | None = None) -> Reason | None:
+        moment = at or self.clock.now()
+        ensure_open(moment)
+        sessions = self._today(cat.name, moment)
         series, pause = 0, REST_MIN          # без сеансів сьогодні кіт відпочив
         previous = None
         for s in sessions:
@@ -116,8 +126,9 @@ class AvailabilityService:
             series = series + s.minutes if gap < REST_MIN else s.minutes
             previous = s
         if previous is not None:
-            pause = int((self.clock.now() - previous.end).total_seconds() // 60)
-        return refusal_reason(cat, self.minutes_today(cat.name), series, max(pause, 0), child_age)
+            pause = int((moment - previous.end).total_seconds() // 60)
+        minutes_today = sum(s.minutes for s in sessions)
+        return refusal_reason(cat, minutes_today, series, max(pause, 0), child_age)
 
     def record_session(self, cat: Cat, start: datetime, minutes: int) -> None:
         if minutes <= 0:
