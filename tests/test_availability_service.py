@@ -57,6 +57,22 @@ class TestCheckFromLog:
         clock.move_to(at(300))
         assert service.check(cat) is Reason.DAILY_LIMIT
 
+    def test_explicit_moment_instead_of_clock(self, service, clock, make_cat):
+        cat = make_cat()
+        service.record_session(cat, at(0), 45)
+        assert service.check(cat, at=at(50)) is Reason.REST     # годинник стоїть на 10:00
+        assert service.check(cat, at=at(60)) is None
+
+    def test_moment_on_another_day_uses_that_day(self, service, make_cat):
+        cat = make_cat()
+        tomorrow = at(24 * 60)                                   # годинник досі на сьогоднішніх 10:00
+        service.record_session(cat, tomorrow, 45)
+        assert service.check(cat, at=at(24 * 60 + 50)) is Reason.REST
+
+    def test_closed_cafe_is_an_error(self, service, make_cat):
+        with pytest.raises(ValueError, match=r"^Кафе працює з 10:00 до 22:00, перевірка на 23:15 неможлива$"):
+            service.check(make_cat(), at=at(13 * 60 + 15))
+
     def test_child_rule_through_service(self, service, make_cat):
         assert service.check(make_cat(temperament="норовливий"), child_age=4) is Reason.TEMPERAMENT
 
@@ -77,6 +93,12 @@ class TestHallNotifier:
         service.record_session(cat, at(0), 90)
         service.record_session(cat, at(200), 10)
         notifier.daily_limit_reached.assert_called_once_with("Рижик", 90)
+
+    def test_one_minute_session_is_valid(self, service, make_cat):
+        # межа: найкоротший допустимий сеанс — 1 хв (ЛР4, вбиває мутанта minutes <= 1)
+        cat = make_cat()
+        service.record_session(cat, at(0), 1)
+        assert service.minutes_today(cat.name) == 1
 
     def test_session_must_be_positive(self, service, notifier, make_cat):
         with pytest.raises(ValueError, match=r"^Тривалість сеансу має бути додатною: 0$"):

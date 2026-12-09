@@ -57,7 +57,8 @@ class TestYieldFixture:
                 open({str(seen)!r}, "w", encoding="utf-8").write(str(schedule_csv))
                 assert False, "тест упав"
         """)
-        pytester.runpytest("-p", "no:cacheprovider").assert_outcomes(failed=1)
+        # без плагіна playwright: його «м'які» перевірки не підтримують вкладений сеанс pytest
+        pytester.runpytest("-p", "no:cacheprovider", "-p", "no:playwright").assert_outcomes(failed=1)
         path = seen.read_text(encoding="utf-8")
         assert path.endswith(".csv")
         assert not Path(path).exists()

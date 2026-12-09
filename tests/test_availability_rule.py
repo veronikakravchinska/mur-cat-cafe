@@ -1,7 +1,9 @@
 """Чисте правило refusal_reason: класи еквівалентності, межі, таблиця рішень."""
+from datetime import datetime
+
 import pytest
 
-from mur.availability import Reason, refusal_reason
+from mur.availability import Reason, ensure_open, refusal_reason
 
 RESTED = 15     # пауза, після якої кіт вважається відпочилим
 
@@ -107,3 +109,24 @@ class TestInvalidInput:
     def test_unknown_temperament_or_status(self, make_cat, field, value, message):
         with pytest.raises(ValueError, match=message):
             make_cat(**{field: value})
+
+
+class TestOpeningHours:
+    @pytest.mark.parametrize(
+        "hour, minute, is_open",
+        [
+            (9, 59, False),     # межа: хвилина до відкриття
+            (10, 0, True),      # межа: відкриття
+            (21, 59, True),     # межа: остання хвилина роботи
+            (22, 0, False),     # межа: зачинено
+        ],
+        ids=["09:59", "10:00", "21:59", "22:00"],
+    )
+    def test_check_only_during_opening_hours(self, hour, minute, is_open):
+        moment = datetime(2026, 12, 9, hour, minute)
+        if is_open:
+            ensure_open(moment)
+        else:
+            with pytest.raises(ValueError, match=rf"^Кафе працює з 10:00 до 22:00, "
+                                                 rf"перевірка на {hour:02d}:{minute:02d} неможлива$"):
+                ensure_open(moment)
