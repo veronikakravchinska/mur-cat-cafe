@@ -78,6 +78,12 @@ class TestHallNotifier:
         service.record_session(cat, at(200), 10)
         notifier.daily_limit_reached.assert_called_once_with("Рижик", 90)
 
+    def test_one_minute_session_is_valid(self, service, make_cat):
+        # межа: найкоротший допустимий сеанс — 1 хв (ЛР4, вбиває мутанта minutes <= 1)
+        cat = make_cat()
+        service.record_session(cat, at(0), 1)
+        assert service.minutes_today(cat.name) == 1
+
     def test_session_must_be_positive(self, service, notifier, make_cat):
         with pytest.raises(ValueError, match=r"^Тривалість сеансу має бути додатною: 0$"):
             service.record_session(make_cat(), at(0), 0)
