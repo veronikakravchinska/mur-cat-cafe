@@ -52,5 +52,14 @@ pre-commit run --all-files   # перевірка всіх файлів
 Якщо токен потрапив у коміт — негайно відкличте його в @BotFather (`/revoke`) і повідомте
 за правилами з [SECURITY.md](SECURITY.md).
 
+## Тести
+Правило доступності кота (`src/mur/availability.py`) спроєктоване в [docs/test-design.md](docs/test-design.md).
+
+```bash
+pip install -r requirements-dev.txt
+pytest -v                                                  # усі тести
+pytest --cov=src --cov-branch --cov-report=term-missing    # покриття рядків і гілок
+```
+
 ## Безпека
 Про вразливості повідомляйте за правилами з [SECURITY.md](SECURITY.md).
