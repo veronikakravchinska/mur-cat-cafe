@@ -14,7 +14,7 @@
 ## Стек технологій
 - Python 3.12, FastAPI
 - PostgreSQL
-- pytest
+- pytest, mutmut, k6, Playwright
 - GitHub Actions (CI/CD)
 
 ## Стратегія розгалуження
@@ -59,7 +59,33 @@ pre-commit run --all-files   # перевірка всіх файлів
 pip install -r requirements-dev.txt
 pytest -v                                                  # усі тести
 pytest --cov=src --cov-branch --cov-report=term-missing    # покриття рядків і гілок
+mutmut run && mutmut results                               # мутаційне тестування
 ```
+
+## HTTP API
+```bash
+pip install -r requirements.txt
+uvicorn mur.api:app --app-dir src          # документація: http://localhost:8000/docs
+curl "http://localhost:8000/cats/1/availability?child_age=7"
+```
+`GET /cats/{id}/availability` відповідає `200` з полями `available` і `reason`,
+`404` — кота немає, `400` — кафе зачинене (10:00–22:00), `422` — некоректні параметри.
+Параметр `at` задає момент перевірки (за замовчуванням — зараз).
+
+| Змінна | За замовчуванням | Призначення |
+|---|---|---|
+| `JOURNAL_DELAY_MS` | `0` | імітація повільної БД журналу (мс на читання) |
+| `JOURNAL_CACHE_S` | `1` | TTL кешу читань журналу, `0` вимикає кеш |
+
+## Навантаження і e2e
+```bash
+k6 run perf/load.js        # 150 VU, 1 хв, вимога p95 < 300 мс
+k6 run perf/stress.js      # сходинки до 1600 VU
+playwright install chromium
+pytest tests_e2e --browser chromium        # Swagger UI /docs: Try it out → відповідь API
+```
+E2E-тести лежать окремо від `tests/`, тож звичайний `pytest` і `mutmut` браузер не запускають.
+Swagger UI завантажує скрипти з CDN, тому e2e потребує інтернету.
 
 ## Безпека
 Про вразливості повідомляйте за правилами з [SECURITY.md](SECURITY.md).
