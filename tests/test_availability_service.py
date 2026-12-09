@@ -37,6 +37,13 @@ class TestCheckFromLog:
         clock.move_to(at(60))                        # пауза 15 хв
         assert service.check(cat) is None
 
+    def test_check_during_running_session(self, service, clock, make_cat):
+        # сеанс 10:00–10:45 ще триває: пауза «від'ємна», правило отримує 0, а не помилку
+        cat = make_cat()
+        service.record_session(cat, at(0), 45)
+        clock.move_to(at(30))
+        assert service.check(cat) is Reason.REST
+
     def test_yesterday_sessions_do_not_count(self, service, clock, make_cat):
         cat = make_cat()
         service.record_session(cat, at(-24 * 60), 90)   # учора — 90 хв
